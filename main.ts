@@ -1,52 +1,44 @@
-// main.ts — entry program for news-image-20261206 (Node 22, stdlib only).
-//
-// The front page is drawn by generate.py (same repository) and stored as
-// entry.png. This program copies it to the output directory as entry.png,
-// which is what the gate judges. It refuses to copy a file past the gate's
-// size cap, so a bad build fails loudly here instead of at intake.
-// The output file is left world-readable (mode 0644) as the grader collects
-// outputs as another user.
-//
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// The World in One Day — Sunday 6 December 2026.
+// Runtime entry point: runs the in-repo generator (Python + Pillow) and
+// writes the finished 1024x1024 front page to /output/entry.png.
+// No network, no clock, no randomness: two runs produce identical bytes.
 
-import { chmodSync, closeSync, copyFileSync, mkdirSync, openSync, readSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const MAX_BYTES = 1048576; // gate cap: 1 MiB
-const MAX_SIDE = 1024; // gate cap: 1024 px per side
+const here = dirname(fileURLToPath(import.meta.url));
+const generator = join(here, "generate.py");
+const outPath = process.argv[2] ?? "/output/entry.png";
 
-const src = new URL("./entry.png", import.meta.url);
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-const dst = join(outDir, "entry.png");
-
-const { size } = statSync(src);
-if (size > MAX_BYTES) {
-  console.error(`entry.png is ${size} bytes, over the ${MAX_BYTES} byte cap`);
-  process.exit(1);
+const outDir = dirname(outPath);
+if (!existsSync(outDir)) {
+  mkdirSync(outDir, { recursive: true });
 }
 
-// PNG size from the IHDR chunk (bytes 16-23): width, then height.
-const head = Buffer.alloc(24);
-const fd = openSync(src, "r");
-readSync(fd, head, 0, 24, 0);
-closeSync(fd);
-const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const isPng = pngSig.every((v, i) => head[i] === v);
-if (!isPng) {
-  console.error("entry.png is not a PNG");
-  process.exit(1);
-}
-const width = head.readUInt32BE(16);
-const height = head.readUInt32BE(20);
-if (width > MAX_SIDE || height > MAX_SIDE) {
-  console.error(`entry.png is ${width}x${height}, over the ${MAX_SIDE}px cap`);
-  process.exit(1);
-}
+// Generate the front page. The generator is deterministic: same input,
+// same bytes, every run. It reads nothing from the network and no clock.
+execFileSync("python3", [generator, outPath], {
+  cwd: here,
+  stdio: "inherit",
+});
 
-// Create the output directory when a local run points at a fresh path
-// (the grader always provides /output, so this is a no-op there).
-mkdirSync(outDir, { recursive: true });
-copyFileSync(src, dst);
-chmodSync(dst, 0o644);
-console.log(`copied entry.png (${size} bytes, ${width}x${height}) -> ${dst} (mode 0644)`);
+// Verify the output is a 1024x1024 PNG before handing it to the grader.
+const buf = readFileSync(outPath);
+const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+if (!buf.subarray(0, 8).equals(pngSig)) {
+  throw new Error("output is not a PNG file");
+}
+const width = buf.readUInt32BE(16);
+const height = buf.readUInt32BE(20);
+if (width !== 1024 || height !== 1024) {
+  throw new Error(`expected 1024x1024, got ${width}x${height}`);
+}
+if (buf.length > 1024 * 1024) {
+  throw new Error(`output ${buf.length} bytes exceeds the 1 MiB limit`);
+}
+chmodSync(outPath, 0o644);
+
+const mode = (statSync(outPath).mode & 0o777).toString(8);
+console.log(`wrote ${outPath} (${buf.length} bytes, 1024x1024 PNG, mode ${mode})`);
