@@ -11,12 +11,10 @@ Stories include the Fort Hood execution (first U.S. military execution since 196
 ## Run it
 
 ```bash
-python3 generate.py            # writes entry.png (1024x1024, deterministic)
-# or, as the grader does:
-npx tsx main.ts                # writes /output/entry.png
+node main.ts                 # writes /output/entry.png (1024x1024, deterministic)
 ```
 
-Requirements: Python 3 with Pillow. No network, no clock, no randomness — running the generator twice produces byte-identical output.
+Requirements: Node 22 standard library only — no dependencies, no Python, no network, no clock, no randomness. Running it twice produces byte-identical output.
 
 Date rule: a story counts if it was first reported or confirmed on 5 or 6 December 2026 (e.g. the Fujian fire broke out late on 4 December but its death toll was confirmed on the 5th; the Shiyan-33 test took place in October but was confirmed on the 5th). Anything from 4 December or earlier is listed in the DATE CHECK footer instead.
 
